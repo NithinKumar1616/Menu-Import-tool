@@ -4,26 +4,32 @@
  */
 import { useState, useEffect } from 'react';
 import { Settings, Save } from 'lucide-react';
+import { APIConfig as APIConfigType } from '../api/headers';
 
 interface APIConfigProps {
-  onConfigChange: (config: any) => void;
+  onConfigChange: (config: APIConfigType) => void;
+}
+
+function normalizeConfig(input: Partial<APIConfigType> | null | undefined): APIConfigType {
+  const restaurantRefId = String(input?.restaurantRefId || '').trim();
+  return {
+    restaurantRefId,
+    // Requirement: location-id must always match restaurantRefId.
+    locationId: restaurantRefId,
+    accountId: String(input?.accountId || '').trim(),
+    applicationName: String(input?.applicationName || 'BakeIt360.Web').trim(),
+    apiKey: String(input?.apiKey || '').trim(),
+    performedBy: String(input?.performedBy || '').trim(),
+  };
 }
 
 export function APIConfig({ onConfigChange }: APIConfigProps) {
-  const [config, setConfig] = useState(() => {
+  const [config, setConfig] = useState<APIConfigType>(() => {
     try {
       const saved = localStorage.getItem('menuImport_apiConfig');
-      if (saved) return JSON.parse(saved);
+      if (saved) return normalizeConfig(JSON.parse(saved));
     } catch {}
-    return {
-      endpoint: 'https://en.prod.novatabapi.com/catalog/api/v1/client/location/groups/12c8a482-ed81-4029-acaa-a827a2dff983/item',
-      restaurantRefId: '3219bfce-e5c6-47a1-962d-1f9f8594d3fd',
-      locationId: '3219bfce-e5c6-47a1-962d-1f9f8594d3fd',
-      accountId: '077b8c01-be69-4d51-b35f-f33611080b2b',
-      applicationName: 'BakeIt360.Web',
-      apiKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzZXNzaW9uU2lnbmF0dXJlIjoiY2E4Y2E2NmQ4ODcyMzJiYTZmNzBmNGEzY2ExZjNlMmFlNThhMmQ2MzMzZjVhYTFiNjZmMDlmYmMyOGMxN2Q3ODcxYzI2Mjc3Y2JjNDU3NTdlOGRiZjk1ZGRkZWZjZmVkZmEwNTY0YzJhMDE1OTY3ZTg3NzNmZGMxYzNmNDJlYWE2MjMyNjc4M2FhYTBmYzlhYjM4M2RkYmE3ZjU3NmJiNzNkMjhjNjQ0YTk3ZDAzNGM3OTNjYmVmN2M4MzExYjM3MjRhMTFmZTNiMzc2NzU0OWE0YzRkZGQzMjJlZWMwMmI5YjUwZTBhMWU1MzU3MzQ4OThhODdlN2MzYWViMjlmNjFlM2E5ZWVhMjdlNTcxM2IxNGFlYjNhMzg3YmZhMTliMDM0MDc5MDFiZWNhZDJkMGZkM2M3ZTc4MjlmODQ2M2RmOTdmMTg1NDg3ZjFlNGNhZmI2ZTYxMjZlMTcwNDRmMTE1ZDkxYjY3OWJlZmRkNDRjZjUxY2Q3MWNlODJjOGNmZDgyZTQwMGU1MGNhNWEwZWViOTkwN2FlZjk1NzY2M2UyOGZkYTYxYzA4ZmI5YWNjOGU3MTIxZTBiNGVkY2E0NTcxNTJiZGIwNzBmNjNhNzZlMmFiMTU1ZmQ3NzgxMDc2ZjFkNDk5NWZkNGNhMmJiMGY1OTgxZDNjMjY0NjA5MmI0ZDAzZjYzZTYzNTVmZDM2NmY0MmRmNGM0NGYzYzE3YzVhMjVkNmY3NTk3NDA0ZTI4MTVkMjJiYzBiZTc0YjI5MjBlZjM2MWZmMDNhNjk1YjlhZDNlM2Y5NGVlYTdjMTh8MGQ1MTBlZmVhNDkzYzI0OTJkNGZiODg0OTBiODdlYWQiLCJ1c2VyU2lnbmF0dXJlIjoiODNiOGE4MzAwMDkzZWZhNzRhNzgxZjc5YzE1NTg4ZWU5NmMyZTU5MDg5NzhjZDczM2Y0OWEzMzYyMDFkZmFjM2M2ZjUwNzQ4ZmY3NDNkMmI2Mzg5ODM3MGM5ZGYyZWFhMzRkMzgwYzljMWQyMDM2MjAxNjYxZGYxYThlM2YxNmVmMzM1ZjNlYmRhMzhmNmVlMTdhY2YzNTQwZmIzZDFlYWQ5N2Y0YmMwOWYyYmRkYzM1YzNjZTJmMzhlMmMwZDFmOWJiOTRiMWUwZjA5OTIwOGU2YWU2NDczM2Y4YWE0OTQzOGUwNTcxNWZiMGUwZmQxNWI1NjRjNDcxZTgyMTkyYTdhNWNkYWUyZjc2OGIyOGVlZmVlNWM0YTVlNTk0NGM5N2FmYjRjZTU1MmVhMDQzZTRhYjY3NTU4MTNlOGFlZTNmZDliNmQ4MTExZjk3ZmM5NjIwMzEzZDE5MjFhNjA2N2JlZWZmOTg0MTIxNTI0ZGVmMDc1ZjRiNWExM2M3M2UzfDc1YTkxNDdkYTg2M2UxMTg1OTNmZGViNWNmZGY0YzJiIiwiaWF0IjoxNzY1MjM5MTQyLCJleHAiOjE3OTY3NzUxNDIsInJlc3RhdXJhbnQiOiJjMzM5MTZjOGE2NDIzNDNhMTEwNTk3NDc4YjViOGNlNTY3ZDdhZmJmYjdjMTBmOGZjYWE0ZmUxZGFkMDA4YWNjM2FmMWYyMzZiNTU4ODRmN2RhYjE4OTRhNzgzN2Y5ZTd8ZjJiNTExZTQ0MTM3ODE3ZGE4NTNhZGI3Yzk2M2UyMzAifQ.z9xkS35Epl3nVLwS9A6V2cVI5N8dOTYi6Wr0qrQKQ8Q',
-      performedBy: '',
-    };
+    return normalizeConfig({});
   });
 
   useEffect(() => {
@@ -31,7 +37,9 @@ export function APIConfig({ onConfigChange }: APIConfigProps) {
   }, [config, onConfigChange]);
 
   const handleSave = () => {
-    localStorage.setItem('menuImport_apiConfig', JSON.stringify(config));
+    const trimmedConfig = normalizeConfig(config);
+    localStorage.setItem('menuImport_apiConfig', JSON.stringify(trimmedConfig));
+    setConfig(trimmedConfig);
     alert('✅ Settings saved!');
   };
 
@@ -47,19 +55,6 @@ export function APIConfig({ onConfigChange }: APIConfigProps) {
       </div>
 
       <div className="space-y-4">
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-2">
-            API Endpoint <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="text"
-            value={config.endpoint}
-            onChange={(e) => setConfig({ ...config, endpoint: e.target.value })}
-            placeholder="https://en.prod.novatabapi.com/catalog/api/v1/client/location/groups/{groupId}/item"
-            className="w-full px-5 py-3 border-4 border-amber-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-amber-400 font-semibold shadow-md"
-          />
-        </div>
-
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">
@@ -68,21 +63,24 @@ export function APIConfig({ onConfigChange }: APIConfigProps) {
             <input
               type="text"
               value={config.restaurantRefId}
-              onChange={(e) => setConfig({ ...config, restaurantRefId: e.target.value })}
-              placeholder="3219bfce-e5c6-47a1-962d-1f9f8594d3fd"
+              onChange={(e) => {
+                const restaurantRefId = e.target.value;
+                setConfig({ ...config, restaurantRefId, locationId: restaurantRefId });
+              }}
+              placeholder="Enter restaurantRefId"
               className="w-full px-5 py-3 border-4 border-amber-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-amber-400 font-semibold shadow-md"
             />
           </div>
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">
-              Location ID
+              Location ID (same as Restaurant Ref ID)
             </label>
             <input
               type="text"
               value={config.locationId}
-              onChange={(e) => setConfig({ ...config, locationId: e.target.value })}
-              placeholder="3219bfce-e5c6-47a1-962d-1f9f8594d3fd"
-              className="w-full px-5 py-3 border-4 border-amber-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-amber-400 font-semibold shadow-md"
+              readOnly
+              placeholder="Auto-filled from restaurantRefId"
+              className="w-full px-5 py-3 border-4 border-amber-200 rounded-xl bg-amber-50 text-gray-600 font-semibold shadow-md cursor-not-allowed"
             />
           </div>
         </div>
@@ -96,7 +94,7 @@ export function APIConfig({ onConfigChange }: APIConfigProps) {
               type="text"
               value={config.accountId}
               onChange={(e) => setConfig({ ...config, accountId: e.target.value })}
-              placeholder="077b8c01-be69-4d51-b35f-f33611080b2b"
+              placeholder="Enter account-id"
               className="w-full px-5 py-3 border-4 border-amber-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-amber-400 font-semibold shadow-md"
             />
           </div>
@@ -108,10 +106,23 @@ export function APIConfig({ onConfigChange }: APIConfigProps) {
               type="password"
               value={config.apiKey}
               onChange={(e) => setConfig({ ...config, apiKey: e.target.value })}
-              placeholder="Bearer token"
+              placeholder="Enter bearer token"
               className="w-full px-5 py-3 border-4 border-amber-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-amber-400 font-semibold shadow-md"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">
+            Application Name
+          </label>
+          <input
+            type="text"
+            value={config.applicationName}
+            onChange={(e) => setConfig({ ...config, applicationName: e.target.value })}
+            placeholder="BakeIt360.Web"
+            className="w-full px-5 py-3 border-4 border-amber-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-amber-400 font-semibold shadow-md"
+          />
         </div>
 
         <div>

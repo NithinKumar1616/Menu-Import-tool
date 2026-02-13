@@ -158,3 +158,22 @@ export interface ImportTemplate {
   createdAt: string;
 }
 
+// Upload types
+export type UploadScope = 'location' | 'enterprise' | 'both';
+
+export interface CategoryRefMap {
+  [normalizedCategoryName: string]: string; // normalized name -> refId
+}
+
+export interface UploadLogEntry {
+  ts: string; // ISO timestamp
+  scope: UploadScope | 'location' | 'enterprise';
+  type: 'category' | 'item' | 'modifierType' | 'modifier';
+  name: string;
+  endpoint: string;
+  status: 'success' | 'error';
+  httpStatus?: number;
+  message?: string;
+  responseSnippet?: any;
+}
+

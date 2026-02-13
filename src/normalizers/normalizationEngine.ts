@@ -38,14 +38,16 @@ function extractPrice(value: string | number | null | undefined): number {
 
 /**
  * Extract selection rules from text (e.g., "Choose any 2", "Min 1, Max 3")
+ * Defaults max to 1 instead of 999, and clamps to safe range (0-50)
  */
 function extractSelectionRules(value: string | number | null | undefined): { min: number; max: number } {
   if (typeof value === 'number') {
-    return { min: value, max: value };
+    const clamped = Math.min(50, Math.max(0, value));
+    return { min: clamped, max: clamped };
   }
   
   if (!value) {
-    return { min: 0, max: 999 };
+    return { min: 0, max: 1 }; // Default max to 1 instead of 999
   }
   
   const str = String(value).toLowerCase();
@@ -53,7 +55,7 @@ function extractSelectionRules(value: string | number | null | undefined): { min
   // Pattern: "Choose any 2" or "Select 2"
   const anyMatch = str.match(/(?:choose|select)\s*(?:any|up\s*to)?\s*(\d+)/);
   if (anyMatch) {
-    const max = parseInt(anyMatch[1]) || 999;
+    const max = Math.min(50, Math.max(1, parseInt(anyMatch[1]) || 1));
     return { min: 0, max };
   }
   
@@ -61,18 +63,25 @@ function extractSelectionRules(value: string | number | null | undefined): { min
   const minMatch = str.match(/min\s*[=:]?\s*(\d+)/);
   const maxMatch = str.match(/max\s*[=:]?\s*(\d+)/);
   
-  const min = minMatch ? parseInt(minMatch[1]) : 0;
-  const max = maxMatch ? parseInt(maxMatch[1]) : 999;
+  let min = minMatch ? parseInt(minMatch[1]) : 0;
+  let max = maxMatch ? parseInt(maxMatch[1]) : 1; // Default max to 1 instead of 999
+  
+  // Clamp to safe range
+  min = Math.max(0, Math.min(50, min));
+  max = Math.max(min, Math.min(50, max));
   
   // Pattern: "Required" or "Mandatory"
   if (str.includes('required') || str.includes('mandatory') || str === 'yes' || str === 'true' || str === '1') {
-    return { min: 1, max: 999 };
+    return { min: 1, max: Math.max(1, max) };
   }
   
   // Pattern: "Optional" or "No"
   if (str.includes('optional') || str === 'no' || str === 'false' || str === '0') {
-    return { min: 0, max: 999 };
+    return { min: 0, max: Math.max(1, Math.min(50, max)) };
   }
+  
+  // Final clamp to ensure max is never > 50 or < min
+  max = Math.max(min, Math.min(50, max));
   
   return { min, max };
 }
@@ -106,6 +115,17 @@ function parseCategory(value: string | null | undefined): string {
  * Uses first non-empty cell, or falls back to "Untitled Item {index}"
  */
 function deriveItemNameFromRow(row: RawRow, rowIndex: number, headers: string[]): string {
+  // If headers are unavailable, fall back to first non-empty row value.
+  if (!headers || headers.length === 0) {
+    for (const key of Object.keys(row)) {
+      const value = row[key];
+      if (value !== null && value !== undefined && String(value).trim() !== '') {
+        return String(value).trim();
+      }
+    }
+    return `Untitled Item ${rowIndex + 1}`;
+  }
+
   // Try to find first non-empty cell
   for (const header of headers) {
     const value = row[header];
@@ -338,7 +358,7 @@ function extractModifiers(
         name: groupName,
         required: false,
         min: 0,
-        max: 999,
+        max: 1, // Default max to 1 instead of 999
         modifiers: [],
       });
     }
@@ -361,6 +381,18 @@ function extractModifiers(
           price = extractPrice(row[nameCol]);
         }
         
+        // Validate modifier name - skip numeric-only names
+        const isNumericOnly = /^[0-9]+(\.[0-9]+)?$/.test(modifierName);
+        if (isNumericOnly) {
+          // Skip invalid numeric-only modifier names
+          return;
+        }
+        
+        // Validate price
+        if (!isFinite(price) || price < 0) {
+          return;
+        }
+        
         // Deduplicate by name
         if (!modifierMap.has(modifierName.toLowerCase())) {
           modifierMap.set(modifierName.toLowerCase(), {
@@ -377,15 +409,31 @@ function extractModifiers(
   // Process standard modifier columns (if they exist)
   if (modifierNameField) {
     rows.forEach((row) => {
-      const groupName = groupNameField
-        ? String(row[groupNameField] || 'Default Group').trim()
-        : 'Default Group';
-      
       const modifierName = modifierNameField
         ? String(row[modifierNameField] || '').trim()
         : '';
       
-      if (!modifierName) return; // Skip if no modifier name
+      // Skip if no modifier name
+      if (!modifierName || modifierName === '') {
+        return;
+      }
+      
+      // Determine group name - only use "Default Group" if we have a groupNameField but it's empty
+      // Otherwise, require explicit group name or skip
+      let groupName: string;
+      if (groupNameField) {
+        const groupNameValue = String(row[groupNameField] || '').trim();
+        if (groupNameValue) {
+          groupName = groupNameValue;
+        } else {
+          // If groupNameField exists but is empty, use "Default Group" as fallback
+          groupName = 'Default Group';
+        }
+      } else {
+        // No groupNameField - only create group if we have valid modifiers
+        // For now, use "Options" as a more descriptive default
+        groupName = 'Options';
+      }
       
       // Get or create modifier group
       if (!modifierGroups.has(groupName)) {
@@ -397,9 +445,12 @@ function extractModifiers(
           ? extractSelectionRules(row[minField]).min
           : required ? 1 : 0;
         
-        const max = maxField
+        // Default max to 1 instead of 999
+        const extractedMax = maxField
           ? extractSelectionRules(row[maxField]).max
-          : 999;
+          : 1;
+        // Clamp max to reasonable range (1-50) - extractSelectionRules already clamps, but ensure safety
+        const max = Math.min(50, Math.max(1, extractedMax));
         
         modifierGroups.set(groupName, {
           name: groupName,
@@ -421,13 +472,24 @@ function extractModifiers(
         modifierPrice = extractPrice(row[modifierNameField]);
       }
       
+      // Validate modifier name - skip numeric-only names
+      // Check if name is purely numeric (e.g., "2", "2.0") - these are invalid
+      const isNumericOnly = /^[0-9]+(\.[0-9]+)?$/.test(modifierName);
+      if (isNumericOnly) {
+        // Skip invalid numeric-only modifier names
+        return;
+      }
+      
       // Check if modifier already exists (deduplication)
       const existingModifier = group.modifiers.find((m) => m.name.toLowerCase() === modifierName.toLowerCase());
       if (!existingModifier) {
-        group.modifiers.push({
-          name: modifierName,
-          price: modifierPrice,
-        });
+        // Only add if price is valid (finite and >= 0)
+        if (isFinite(modifierPrice) && modifierPrice >= 0) {
+          group.modifiers.push({
+            name: modifierName,
+            price: modifierPrice,
+          });
+        }
       }
     });
   }
@@ -466,12 +528,25 @@ function extractModifiers(
                 name: groupName,
                 required: false,
                 min: 0,
-                max: 999,
+                max: 1, // Default max to 1 instead of 999
                 modifiers: [],
               });
             }
             
             const group = modifierGroups.get(groupName)!;
+            
+            // Validate modifier name - skip numeric-only names
+            const isNumericOnly = /^[0-9]+(\.[0-9]+)?$/.test(modifierName);
+            if (isNumericOnly) {
+              // Skip invalid numeric-only modifier names
+              return; // Use return instead of continue in forEach
+            }
+            
+            // Validate price
+            if (!isFinite(price) || price < 0) {
+              return; // Use return instead of continue in forEach
+            }
+            
             const existingModifier = group.modifiers.find((m) => m.name.toLowerCase() === modifierName.toLowerCase());
             if (!existingModifier) {
               group.modifiers.push({
@@ -485,7 +560,14 @@ function extractModifiers(
     });
   }
   
-  return Array.from(modifierGroups.values());
+  // Filter out groups with no modifiers or empty names before returning
+  const validGroups = Array.from(modifierGroups.values()).filter(group => {
+    const hasValidName = group.name && group.name.trim() !== '';
+    const hasModifiers = Array.isArray(group.modifiers) && group.modifiers.length > 0;
+    return hasValidName && hasModifiers;
+  });
+  
+  return validGroups;
 }
 
 /**
@@ -552,6 +634,20 @@ function normalizeItem(
   let modifierGroups: ModifierGroup[];
   try {
     modifierGroups = extractModifiers(itemRows, mapping, headers);
+    
+    // Filter out groups with no modifiers or empty names
+    // This prevents "Default Group" with no valid modifiers from being created
+    const originalCount = modifierGroups.length;
+    modifierGroups = modifierGroups.filter(group => {
+      const hasValidName = group.name && group.name.trim() !== '';
+      const hasModifiers = Array.isArray(group.modifiers) && group.modifiers.length > 0;
+      return hasValidName && hasModifiers;
+    });
+    
+    // If groups were filtered out, add warning
+    if (modifierGroups.length < originalCount) {
+      warnings.push('Some modifier groups were dropped (no valid modifiers or empty group name)');
+    }
   } catch (error) {
     // If modifier extraction fails, use empty array
     modifierGroups = [];
@@ -586,9 +682,11 @@ export function normalizeData(
   options: NormalizationOptions,
   headers: string[] = []
 ): MenuItem[] {
-  // Ensure we have headers - try to extract from mapping if not provided
+  // Ensure we have headers - prefer row keys, then mapping keys.
   if (headers.length === 0) {
-    headers = Object.keys(mapping);
+    const firstRow = rows[0];
+    const rowHeaders = firstRow ? Object.keys(firstRow) : [];
+    headers = rowHeaders.length > 0 ? rowHeaders : Object.keys(mapping);
   }
   
   // Group rows by item

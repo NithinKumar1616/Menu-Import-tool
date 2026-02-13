@@ -3,17 +3,21 @@
  * Simplified UI for category creation
  */
 import { useState } from 'react';
-import { FolderTree, Upload, CheckCircle, XCircle, Loader, Download, Copy, Plus, Eye, X } from 'lucide-react';
+import { FolderTree, Upload, CheckCircle, XCircle, Loader, Download, Copy, Plus, Eye, X, RefreshCw } from 'lucide-react';
 import { MenuItem } from '../types';
 import { generateAllCategoryJSON, formatCategoriesForDisplay, downloadCategoriesJSON, CategoryAPIItem } from '../api/categoryGenerator';
-import { generateCategoryPayload, CategoryPayload } from '../api/categoryPayload';
+import { generateCategoryPayload } from '../api/categoryPayload';
+import { createEnterpriseCategory } from '../api/enterpriseCategory';
+import { normalizeCategoryKey } from '../utils/categoryKey';
 
 interface CategoriesSectionProps {
   items: MenuItem[];
   apiConfig: any;
+  onRefresh?: () => void;
+  canRefresh?: boolean;
 }
 
-export function CategoriesSection({ items, apiConfig }: CategoriesSectionProps) {
+export function CategoriesSection({ items, apiConfig, onRefresh, canRefresh }: CategoriesSectionProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [payloadModalCategory, setPayloadModalCategory] = useState<string | null>(null);
   const [copySuccess, setCopySuccess] = useState(false);
@@ -61,8 +65,16 @@ export function CategoriesSection({ items, apiConfig }: CategoriesSectionProps) 
   };
 
   const handleUploadCategory = async (index: number) => {
-    if (!apiConfig || !apiConfig.endpoint || !apiConfig.restaurantRefId) {
-      alert('⚠️ Please configure API settings first');
+    // Validate required fields
+    if (!apiConfig || !apiConfig.restaurantRefId || !apiConfig.apiKey) {
+      const errorMsg = 'Missing Restaurant Ref ID / Bearer Token. Go to Upload to API and set Restaurant Ref ID. Tool uses this as both restaurantrefid and location-id.';
+      setUploadResults((prev) => {
+        const existing = prev.find((r) => r.index === index);
+        if (!existing) {
+          return [...prev, { index, categoryName: allCategories[index].name, status: 'error', error: errorMsg }];
+        }
+        return prev.map((r) => (r.index === index ? { ...r, status: 'error', error: errorMsg } : r));
+      });
       return;
     }
 
@@ -76,53 +88,35 @@ export function CategoriesSection({ items, apiConfig }: CategoriesSectionProps) 
     });
 
     try {
-      // Use the category endpoint from cURL
-      const endpointUrl = 'https://en.prod.novatabapi.com/catalog/api/v1/client/location/groups/category';
+      // Use enterprise category helper so we get robust refId extraction.
+      const result = await createEnterpriseCategory(apiConfig, category.name);
 
-      // Build headers matching the cURL command exactly
-      const headers: Record<string, string> = {
-        'accept': 'application/json, text/plain, */*',
-        'accept-language': 'en-GB,en-US;q=0.9,en;q=0.8',
-        'content-type': 'application/json',
-        'cache-control': 'no-store, no-cache, must-revalidate',
-        'pragma': 'no-cache',
-        'expires': '0',
-        'restaurantrefid': apiConfig?.restaurantRefId || '',
-        ...(apiConfig?.locationId && { 'location-id': apiConfig.locationId }),
-        ...(apiConfig?.accountId && { 'account-id': apiConfig.accountId }),
-        ...(apiConfig?.applicationName && { 'application-name': apiConfig.applicationName }),
-        ...(apiConfig?.apiKey && { 'authorization': `Bearer ${apiConfig.apiKey}` }),
-        'sec-fetch-dest': 'empty',
-        'sec-fetch-mode': 'cors',
-        'sec-fetch-site': 'cross-site',
-      };
-
-      const response = await fetch(endpointUrl, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(category),
-      });
-
-      if (response.ok) {
-        setUploadResults((prev) =>
-          prev.map((r) => (r.index === index ? { ...r, status: 'success' } : r))
-        );
-      } else {
-        const errorText = await response.text();
-        setUploadResults((prev) =>
-          prev.map((r) => (r.index === index ? { ...r, status: 'error', error: errorText } : r))
-        );
+      // Persist category refId map so item upload can reuse it (no duplicate create call).
+      try {
+        const key = 'menuImport_enterpriseCategoryRefMap';
+        const existingRaw = localStorage.getItem(key);
+        const existingMap = existingRaw ? JSON.parse(existingRaw) : {};
+        existingMap[normalizeCategoryKey(category.name)] = result.refId;
+        localStorage.setItem(key, JSON.stringify(existingMap));
+      } catch (storageError) {
+        console.warn('Failed to persist enterprise category ref map:', storageError);
       }
-    } catch (error) {
+
       setUploadResults((prev) =>
-        prev.map((r) => (r.index === index ? { ...r, status: 'error', error: 'Network error' } : r))
+        prev.map((r) => (r.index === index ? { ...r, status: 'success' } : r))
+      );
+    } catch (error: any) {
+      const errorMessage = error?.message || error?.responseText || 'Network error';
+      setUploadResults((prev) =>
+        prev.map((r) => (r.index === index ? { ...r, status: 'error', error: errorMessage } : r))
       );
     }
   };
 
   const handleUploadAll = async () => {
-    if (!apiConfig || !apiConfig.endpoint || !apiConfig.restaurantRefId) {
-      alert('⚠️ Please configure API settings first');
+    // Validate required fields
+    if (!apiConfig || !apiConfig.restaurantRefId || !apiConfig.apiKey) {
+      alert('⚠️ Missing Restaurant Ref ID / Bearer Token. Go to Upload to API and set Restaurant Ref ID. Tool uses this as both restaurantrefid and location-id.');
       return;
     }
     setIsUploading(true);
@@ -169,6 +163,16 @@ export function CategoriesSection({ items, apiConfig }: CategoriesSectionProps) 
             </div>
           </div>
           <div className="flex gap-3">
+            {canRefresh && onRefresh && (
+              <button
+                onClick={onRefresh}
+                className="px-4 py-3 bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-600 hover:to-pink-700 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transform hover:scale-105 transition-all flex items-center gap-2"
+                title="Refresh this section from uploaded sheet data"
+              >
+                <RefreshCw className="w-5 h-5" />
+                Refresh
+              </button>
+            )}
             <button
               onClick={() => {
                 const jsonString = formatCategoriesForDisplay(allCategories);

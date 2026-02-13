@@ -2,7 +2,7 @@
  * State Persistence Utilities
  * Saves and restores app state from localStorage
  */
-import { ParsedFile, SchemaMapping, ImportTemplate, MenuItem } from '../types';
+import { ParsedFile, SchemaMapping, ImportTemplate, MenuItem, RawRow } from '../types';
 
 const STORAGE_KEYS = {
   currentStep: 'menuImport_currentStep',
@@ -52,6 +52,7 @@ export function loadState(): {
   defaults: ImportTemplate['defaults'] | null;
   normalizedItems: MenuItem[] | null;
   apiConfig: any | null;
+  sheetData: { headers: string[]; rows: RawRow[] } | null;
 } {
   try {
     return {
@@ -76,6 +77,10 @@ export function loadState(): {
         const data = localStorage.getItem(STORAGE_KEYS.apiConfig);
         return data ? JSON.parse(data) : null;
       })(),
+      sheetData: (() => {
+        const data = localStorage.getItem('menuImport_sheetData');
+        return data ? JSON.parse(data) : null;
+      })(),
     };
   } catch (error) {
     console.error('Failed to load state:', error);
@@ -86,6 +91,7 @@ export function loadState(): {
       defaults: null,
       normalizedItems: null,
       apiConfig: null,
+      sheetData: null,
     };
   }
 }

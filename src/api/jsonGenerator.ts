@@ -3,8 +3,9 @@
  * Transforms canonical MenuItem model into strict API contract format
  * Uses template-based approach to ensure valid payload regardless of input completeness
  */
-import { MenuItem, CatalogAPIItem, CatalogModifierType, CatalogModifier } from '../types';
+import { MenuItem, CatalogAPIItem } from '../types';
 import { BASE_ITEM_FIELDS, buildAliasNames } from './itemTemplate';
+import { sanitizeModifierGroups } from './modifierSanitizer';
 
 /**
  * Convert MenuItem to CatalogAPIItem format
@@ -20,22 +21,10 @@ export function generateCatalogJSON(
     performedBy: string;
   }
 ): CatalogAPIItem {
-  // Convert modifier groups to modifier types
-  // Always returns an array (empty if no modifier groups)
-  const modifierTypes: CatalogModifierType[] = (item.modifierGroups || []).map((group) => {
-    const modifiers: CatalogModifier[] = (group.modifiers || []).map((mod) => ({
-      name: mod.name || '',
-      price: typeof mod.price === 'number' ? mod.price.toFixed(2) : String(mod.price || '0.00'),
-    }));
-
-    return {
-      name: group.name || '',
-      required: Boolean(group.required),
-      min: typeof group.min === 'number' ? group.min : 0,
-      max: typeof group.max === 'number' ? (group.max === 999 ? 999 : group.max) : 999,
-      modifiers: modifiers.length > 0 ? modifiers : [],
-    };
-  });
+  // Keep sanitization for future compatibility/debug visibility.
+  // RMS item-create endpoint currently rejects inline modifierTypes payload fields (e.g. "name").
+  // Modifier types/modifiers are uploaded via dedicated endpoints in the upload workflow.
+  void sanitizeModifierGroups(item.modifierGroups || []);
 
   // Extract and normalize required fields from item
   const itemName = String(item.name || '').trim();
@@ -72,8 +61,8 @@ export function generateCatalogJSON(
       : [],
     performedBy: String(defaults.performedBy || '<USER_ID>'),
     
-    // Always include modifierTypes (empty array if none)
-    modifierTypes: modifierTypes.length > 0 ? modifierTypes : [],
+    // Send no inline modifierTypes for item-create; use dedicated modifier APIs.
+    modifierTypes: [],
   };
 
   // Validate required fields

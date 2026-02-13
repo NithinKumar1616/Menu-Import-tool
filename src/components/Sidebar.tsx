@@ -2,16 +2,17 @@
  * Sidebar Navigation Component
  * Simple navigation menu for different sections
  */
-import { FileText, FolderTree, Tags, Settings, Upload } from 'lucide-react';
+import { FileText, FolderTree, Tags, Settings, Upload, RotateCcw } from 'lucide-react';
 
-export type Section = 'menu-items' | 'categories' | 'modifier-groups' | 'modifiers' | 'upload';
+export type Section = 'menu-items' | 'categories' | 'modifiers-enterprise' | 'modifiers-location' | 'upload';
 
 interface SidebarProps {
   currentSection: Section;
   onSectionChange: (section: Section) => void;
+  onResetImport?: () => void;
 }
 
-export function Sidebar({ currentSection, onSectionChange }: SidebarProps) {
+export function Sidebar({ currentSection, onSectionChange, onResetImport }: SidebarProps) {
   const menuItems = [
     {
       id: 'menu-items' as Section,
@@ -26,16 +27,16 @@ export function Sidebar({ currentSection, onSectionChange }: SidebarProps) {
       description: 'Create menu categories',
     },
     {
-      id: 'modifier-groups' as Section,
-      label: 'Modifier Groups',
-      icon: Tags,
-      description: 'Create modifier groups',
+      id: 'modifiers-enterprise' as Section,
+      label: 'Modifiers (Enterprise)',
+      icon: Settings,
+      description: 'Create enterprise modifiers',
     },
     {
-      id: 'modifiers' as Section,
-      label: 'Modifiers',
+      id: 'modifiers-location' as Section,
+      label: 'Modifiers (Location)',
       icon: Settings,
-      description: 'Create modifiers',
+      description: 'Create location modifiers',
     },
     {
       id: 'upload' as Section,
@@ -48,11 +49,25 @@ export function Sidebar({ currentSection, onSectionChange }: SidebarProps) {
   return (
     <div className="w-64 bg-gradient-to-br from-indigo-900 via-purple-900 to-pink-900 text-white h-screen fixed left-0 top-0 overflow-y-auto shadow-2xl border-r-4 border-purple-500">
       {/* Logo/Header */}
-      <div className="p-6 border-b-2 border-purple-500/30 bg-gradient-to-r from-purple-600/20 to-pink-600/20">
-        <h1 className="text-2xl font-bold bg-gradient-to-r from-yellow-300 via-pink-300 to-purple-300 bg-clip-text text-transparent drop-shadow-lg">
-          🍽️ Menu Import
-        </h1>
-        <p className="text-purple-200 text-xs mt-1 font-semibold">Restaurant Management Tool</p>
+      <div className="p-6 border-b-2 border-purple-500/30 bg-gradient-to-r from-purple-600/20 to-pink-600/20 relative">
+        <div className="flex items-start justify-between">
+          <div className="flex-1">
+            <h1 className="text-2xl font-bold bg-gradient-to-r from-yellow-300 via-pink-300 to-purple-300 bg-clip-text text-transparent drop-shadow-lg">
+              🍽️ Menu Import
+            </h1>
+            <p className="text-purple-200 text-xs mt-1 font-semibold">Restaurant Management Tool</p>
+          </div>
+          {onResetImport && (
+            <button
+              onClick={onResetImport}
+              className="p-2 rounded-lg text-white/60 hover:text-white/90 hover:bg-white/10 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-purple-400/50 focus:ring-offset-2 focus:ring-offset-transparent"
+              title="Reset Import"
+              aria-label="Reset Import"
+            >
+              <RotateCcw className="w-5 h-5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Navigation Menu */}

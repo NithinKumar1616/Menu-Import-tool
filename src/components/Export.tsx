@@ -37,11 +37,26 @@ import {
   downloadCategoriesJSON,
   CategoryAPIItem,
 } from '../api/categoryGenerator';
+import { APIConfig as APIConfigType, buildRmsHeaders } from '../api/headers';
 
 interface ExportProps {
   items: MenuItem[];
   defaults: ImportTemplate['defaults'];
   onComplete?: () => void;
+}
+
+function normalizeApiConfig(input: any): APIConfigType & { endpoint: string; enabled?: boolean } {
+  const restaurantRefId = String(input?.restaurantRefId || '').trim();
+  return {
+    endpoint: String(input?.endpoint || '').trim(),
+    restaurantRefId,
+    locationId: restaurantRefId,
+    accountId: String(input?.accountId || '').trim(),
+    applicationName: String(input?.applicationName || 'BakeIt360.Web').trim(),
+    apiKey: String(input?.apiKey || '').trim(),
+    performedBy: String(input?.performedBy || '').trim(),
+    enabled: Boolean(input?.enabled),
+  };
 }
 
 export function Export({ items, defaults, onComplete }: ExportProps) {
@@ -75,30 +90,22 @@ export function Export({ items, defaults, onComplete }: ExportProps) {
   const [uploadingCategoryIndex, setUploadingCategoryIndex] = useState<number | null>(null);
 
   // API configuration - load from localStorage if available
-  const [apiConfig, setApiConfig] = useState(() => {
+  const [apiConfig, setApiConfig] = useState<APIConfigType & { endpoint: string; enabled?: boolean }>(() => {
     try {
       const saved = localStorage.getItem('menuImport_apiConfig');
       if (saved) {
-        return JSON.parse(saved);
+        return normalizeApiConfig(JSON.parse(saved));
       }
     } catch (error) {
       console.error('Failed to load API config:', error);
     }
-    return {
-      endpoint: '',
-      restaurantRefId: '',
-      locationId: '',
-      accountId: '',
-      apiKey: '',
-      performedBy: '', // User ID for performedBy field
-      enabled: false,
-    };
+    return normalizeApiConfig({});
   });
 
   // Save API config to localStorage when it changes
   useEffect(() => {
     try {
-      localStorage.setItem('menuImport_apiConfig', JSON.stringify(apiConfig));
+      localStorage.setItem('menuImport_apiConfig', JSON.stringify(normalizeApiConfig(apiConfig)));
     } catch (error) {
       console.error('Failed to save API config:', error);
     }
@@ -182,14 +189,7 @@ export function Export({ items, defaults, onComplete }: ExportProps) {
 
       // Build headers - only include essential ones to avoid CORS issues
       // Custom headers like restaurantrefid, location-id, account-id might need to be allowed by server
-      const headers: Record<string, string> = {
-        'content-type': 'application/json',
-        'accept': 'application/json, text/plain, */*',
-        'restaurantrefid': apiConfig.restaurantRefId,
-        ...(apiConfig.locationId && { 'location-id': apiConfig.locationId }),
-        ...(apiConfig.accountId && { 'account-id': apiConfig.accountId }),
-        ...(apiConfig.apiKey && { 'authorization': `Bearer ${apiConfig.apiKey}` }),
-      };
+      const headers = buildRmsHeaders(apiConfig);
 
       // Stringify payload exactly as Postman does (compact format, no extra spaces)
       const payloadString = JSON.stringify(item);
@@ -363,14 +363,7 @@ export function Export({ items, defaults, onComplete }: ExportProps) {
 
           try {
             // Build headers - only essential ones to avoid CORS issues
-            const headers: Record<string, string> = {
-              'content-type': 'application/json',
-              'accept': 'application/json, text/plain, */*',
-              'restaurantrefid': apiConfig.restaurantRefId,
-              ...(apiConfig.locationId && { 'location-id': apiConfig.locationId }),
-              ...(apiConfig.accountId && { 'account-id': apiConfig.accountId }),
-              ...(apiConfig.apiKey && { 'authorization': `Bearer ${apiConfig.apiKey}` }),
-            };
+            const headers = buildRmsHeaders(apiConfig);
 
             const payloadString = JSON.stringify(item);
             
@@ -461,14 +454,7 @@ export function Export({ items, defaults, onComplete }: ExportProps) {
             
             try {
               // Build headers - only essential ones to avoid CORS issues
-              const headers: Record<string, string> = {
-                'content-type': 'application/json',
-                'accept': 'application/json, text/plain, */*',
-                'restaurantrefid': apiConfig.restaurantRefId,
-                ...(apiConfig.locationId && { 'location-id': apiConfig.locationId }),
-                ...(apiConfig.accountId && { 'account-id': apiConfig.accountId }),
-                ...(apiConfig.apiKey && { 'authorization': `Bearer ${apiConfig.apiKey}` }),
-              };
+              const headers = buildRmsHeaders(apiConfig);
 
               const payloadString = JSON.stringify(item);
               
@@ -656,14 +642,7 @@ export function Export({ items, defaults, onComplete }: ExportProps) {
                     return;
                   }
 
-                  const headers: Record<string, string> = {
-                    'content-type': 'application/json',
-                    'accept': 'application/json, text/plain, */*',
-                    'restaurantrefid': apiConfig.restaurantRefId,
-                    ...(apiConfig.locationId && { 'location-id': apiConfig.locationId }),
-                    ...(apiConfig.accountId && { 'account-id': apiConfig.accountId }),
-                    ...(apiConfig.apiKey && { 'authorization': `Bearer ${apiConfig.apiKey}` }),
-                  };
+                  const headers = buildRmsHeaders(apiConfig);
                   
                   const html = generateStandaloneUploaderHTML(
                     allJSON,
@@ -701,14 +680,7 @@ export function Export({ items, defaults, onComplete }: ExportProps) {
                     return;
                   }
 
-                  const headers: Record<string, string> = {
-                    'content-type': 'application/json',
-                    'accept': 'application/json, text/plain, */*',
-                    'restaurantrefid': apiConfig.restaurantRefId,
-                    ...(apiConfig.locationId && { 'location-id': apiConfig.locationId }),
-                    ...(apiConfig.accountId && { 'account-id': apiConfig.accountId }),
-                    ...(apiConfig.apiKey && { 'authorization': `Bearer ${apiConfig.apiKey}` }),
-                  };
+                  const headers = buildRmsHeaders(apiConfig);
                   
                   console.log('Generating Postman collection with', allJSON.length, 'items');
                   console.log('Endpoint:', apiConfig.endpoint);
@@ -829,7 +801,7 @@ export function Export({ items, defaults, onComplete }: ExportProps) {
                   onChange={(e) =>
                     setApiConfig({ ...apiConfig, endpoint: e.target.value })
                   }
-                  placeholder="https://en.prod.novatabapi.com/catalog/api/v1/client/location/groups/12c8a482-ed81-4029-acaa-a827a2dff983/item"
+                  placeholder="https://en.uat.novatabapi.com/catalog/api/v1/client/location/groups/{categoryId}/item"
                   className="w-full px-4 py-2 border-2 border-blue-300 rounded-lg font-medium bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 <p className="text-xs text-gray-500 mt-1">
@@ -847,7 +819,7 @@ export function Export({ items, defaults, onComplete }: ExportProps) {
                   type="text"
                   value={apiConfig.restaurantRefId}
                   onChange={(e) =>
-                    setApiConfig({ ...apiConfig, restaurantRefId: e.target.value })
+                    setApiConfig((prev) => normalizeApiConfig({ ...prev, restaurantRefId: e.target.value }))
                   }
                   placeholder="3219bfce-e5c6-47a1-962d-1f9f8594d3fd"
                   className="w-full px-4 py-2 border-2 border-blue-300 rounded-lg font-medium bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -856,16 +828,14 @@ export function Export({ items, defaults, onComplete }: ExportProps) {
 
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  Location ID
+                  Location ID (same as Restaurant Ref ID)
                 </label>
                 <input
                   type="text"
                   value={apiConfig.locationId}
-                  onChange={(e) =>
-                    setApiConfig({ ...apiConfig, locationId: e.target.value })
-                  }
-                  placeholder="3219bfce-e5c6-47a1-962d-1f9f8594d3fd"
-                  className="w-full px-4 py-2 border-2 border-blue-300 rounded-lg font-medium bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  readOnly
+                  placeholder="Auto-filled from restaurantRefId"
+                  className="w-full px-4 py-2 border-2 border-blue-200 rounded-lg font-medium bg-blue-50 text-gray-600 cursor-not-allowed"
                 />
               </div>
 
@@ -1162,14 +1132,7 @@ export function Export({ items, defaults, onComplete }: ExportProps) {
                     setUploadingCategoryIndex(i);
 
                     try {
-                      const headers: Record<string, string> = {
-                        'content-type': 'application/json',
-                        'accept': 'application/json, text/plain, */*',
-                        'restaurantrefid': apiConfig.restaurantRefId,
-                        ...(apiConfig.locationId && { 'location-id': apiConfig.locationId }),
-                        ...(apiConfig.accountId && { 'account-id': apiConfig.accountId }),
-                        ...(apiConfig.apiKey && { 'authorization': `Bearer ${apiConfig.apiKey}` }),
-                      };
+                      const headers = buildRmsHeaders(apiConfig);
 
                       const payloadString = JSON.stringify(category);
                       
@@ -1604,14 +1567,7 @@ export function Export({ items, defaults, onComplete }: ExportProps) {
       {inspectRequestIndex !== null && apiConfig.endpoint && apiConfig.restaurantRefId && (
         <RequestInspector
           endpoint={apiConfig.endpoint}
-          headers={{
-            'Content-Type': 'application/json',
-            'accept': 'application/json, text/plain, */*',
-            'restaurantrefid': apiConfig.restaurantRefId,
-            ...(apiConfig.locationId && { 'location-id': apiConfig.locationId }),
-            ...(apiConfig.accountId && { 'account-id': apiConfig.accountId }),
-            ...(apiConfig.apiKey && { 'Authorization': `Bearer ${apiConfig.apiKey}` }),
-          }}
+          headers={buildRmsHeaders(apiConfig)}
           payload={allJSON[inspectRequestIndex]}
           onClose={() => setInspectRequestIndex(null)}
         />

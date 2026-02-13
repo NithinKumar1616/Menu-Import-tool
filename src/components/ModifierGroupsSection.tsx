@@ -33,7 +33,7 @@ export function ModifierGroupsSection({ apiConfig }: ModifierGroupsSectionProps)
   };
 
   const handleUploadGroup = async (index: number) => {
-    if (!apiConfig || !apiConfig.endpoint || !apiConfig.restaurantRefId) {
+    if (!apiConfig || !apiConfig.restaurantRefId || !apiConfig.apiKey) {
       alert('⚠️ Please configure API settings first');
       return;
     }

@@ -102,11 +102,7 @@ function calculateConfidence(
   
   for (const pattern of patterns) {
     if (pattern.test(normalized)) {
-      // Exact match gets higher confidence
-      if (pattern.test(`^${normalized}$`)) {
-        return { confidence: 0.95, matchedPattern: pattern.source };
-      }
-      return { confidence: 0.85, matchedPattern: pattern.source };
+      return { confidence: 0.9, matchedPattern: pattern.source };
     }
   }
   
@@ -586,13 +582,42 @@ export function inferSchema(
   headers: string[],
   rows: RawRow[]
 ): ColumnInference[] {
+  // Normalize headers to avoid empty/duplicate keys from arbitrary CSVs.
+  let safeHeaders = (headers || []).map((header, index) => {
+    const trimmed = String(header ?? '').trim();
+    return trimmed || `Column_${index + 1}`;
+  });
+
+  const seenHeaders = new Set<string>();
+  safeHeaders = safeHeaders.map((header) => {
+    let candidate = header;
+    let suffix = 1;
+    while (seenHeaders.has(candidate)) {
+      candidate = `${header}_${suffix}`;
+      suffix += 1;
+    }
+    seenHeaders.add(candidate);
+    return candidate;
+  });
+
+  if (safeHeaders.length === 0 && rows.length > 0) {
+    safeHeaders = Object.keys(rows[0]).map((header, index) => {
+      const trimmed = String(header ?? '').trim();
+      return trimmed || `Column_${index + 1}`;
+    });
+  }
+
+  if (safeHeaders.length === 0) {
+    return [];
+  }
+
   // First pass: pattern-based inference
   const patternInferences: ColumnInference[] = [];
   const patternInferenceMap = new Map<string, ColumnInference>();
   
-  for (const header of headers) {
+  for (const header of safeHeaders) {
     const nameInference = inferFieldFromName(header);
-    const dataAnalysis = analyzeColumnData(header, rows, headers);
+    const dataAnalysis = analyzeColumnData(header, rows, safeHeaders);
     
     const finalConfidence = Math.min(
       1.0,
@@ -614,7 +639,7 @@ export function inferSchema(
   
   // Second pass: fallback inference from column data
   // Only fills in missing canonical fields or low-confidence mappings
-  const fallbackInferences = inferFromColumnData(headers, rows, patternInferenceMap);
+  const fallbackInferences = inferFromColumnData(safeHeaders, rows, patternInferenceMap);
   
   // Merge results: keep high-confidence pattern matches, use fallback for others
   const mergedInferences: ColumnInference[] = [];
@@ -645,9 +670,48 @@ export function inferSchema(
       usedFields.add(fallback.inferredField);
     }
   });
+
+  // Final safety net for arbitrary CSVs:
+  // ensure at least one itemName and one itemPrice candidate are available.
+  if (!usedFields.has('itemName')) {
+    const bestNameHeader = safeHeaders.find((header) => {
+      const stats = computeColumnStats(header, rows, 50);
+      return stats.nonEmptyCount > 0 && stats.numericRatio < 0.6;
+    });
+    if (bestNameHeader) {
+      mergedInferences.push({
+        columnName: bestNameHeader,
+        inferredField: 'itemName',
+        confidence: 0.45,
+        reasoning: 'Safety-net inference: selected as best available text-like identifier column',
+      });
+      usedFields.add('itemName');
+    }
+  }
+
+  if (!usedFields.has('itemPrice')) {
+    let bestPriceHeader: string | null = null;
+    let bestNumericRatio = -1;
+    safeHeaders.forEach((header) => {
+      const stats = computeColumnStats(header, rows, 50);
+      if (stats.numericRatio > bestNumericRatio && stats.numericRatio >= 0.3) {
+        bestNumericRatio = stats.numericRatio;
+        bestPriceHeader = header;
+      }
+    });
+    if (bestPriceHeader) {
+      mergedInferences.push({
+        columnName: bestPriceHeader,
+        inferredField: 'itemPrice',
+        confidence: 0.4,
+        reasoning: `Safety-net inference: selected highest numeric-ratio column (${Math.round(bestNumericRatio * 100)}% numeric)`,
+      });
+      usedFields.add('itemPrice');
+    }
+  }
   
   // Finally, add remaining columns as 'ignore' if not yet mapped
-  headers.forEach((header) => {
+  safeHeaders.forEach((header) => {
     const alreadyMapped = mergedInferences.some(inf => inf.columnName === header);
     if (!alreadyMapped) {
       const patternInference = patternInferenceMap.get(header);

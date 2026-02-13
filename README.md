@@ -2,6 +2,12 @@
 
 A React-based web tool for ingesting CSV or Excel menu files in arbitrary formats and transforming them into a strict JSON payload required by the catalog API.
 
+## Documentation Pack (for team review)
+
+- Low Level Design: `docs/LLD.md`
+- Technical Documentation: `docs/TECHNICAL_DOCUMENTATION.md`
+- User Guide: `docs/USER_GUIDE.md`
+
 ## Features
 
 ### ✅ Implemented (Phase 1)
